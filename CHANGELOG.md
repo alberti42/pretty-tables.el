@@ -23,6 +23,7 @@ to `X.Y.Z`.
 ### Fixed
 
 - The Markdown mode compiled its tree-sitter query of tables again for every 500 characters Emacs displayed, 0.5 ms each, in buffers with or without tables. It now compiles it once.
+- With `org-indent-mode`, an Org table makes room for the indentation of its lines, and the wrapped lines of its rows are indented. Before, `org-indent-mode` indented the lines after the table was drawn: when a file was opened, or below a heading whose level changed. With soft wrap, each drawn row as wide as the text area spilled onto a second screen line.
 
 ## [0.8.1] - 2026-11-28
 
