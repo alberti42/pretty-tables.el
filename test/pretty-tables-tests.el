@@ -1742,6 +1742,108 @@ as entering an editing state does, reveals or draws the row."
       (pretty-tables--reveal)
       (should (overlay-get (nth 2 ovs) 'display)))))
 
+;;; Point on a drawn row
+
+(defmacro pretty-tables-tests--with-drawn-rows (&rest body)
+  "Run BODY in a read-only buffer of `pretty-tables-tests--hidden-table'.
+Its rows stay drawn, `this-command' is `next-line', and OVS is bound to
+the row overlays."
+  (declare (indent 0) (debug t))
+  `(pretty-tables-tests--with-buffer pretty-tables-tests--hidden-table
+     (let ((ovs (pretty-tables-tests--overlays))
+           (this-command 'next-line)
+           (disable-point-adjustment nil))
+       (ignore ovs)
+       (setq buffer-read-only t)
+       ,@body)))
+
+(ert-deftest pretty-tables-test-keep-point-row-start ()
+  "Point inside a drawn row goes to the row's start, and stays there.
+As after a vertical motion, or a motion back from the row's end.
+`disable-point-adjustment' keeps Emacs from moving it out of the row."
+  (pretty-tables-tests--with-drawn-rows
+    (let ((row (nth 2 ovs)))
+      (goto-char (+ 3 (overlay-start row)))
+      (pretty-tables--reveal)
+      (should (= (point) (overlay-start row)))
+      (should disable-point-adjustment)
+      ;; From the row's end, back into the row.
+      (goto-char (overlay-end row))
+      (pretty-tables--reveal)
+      (goto-char (1- (overlay-end row)))
+      (pretty-tables--reveal)
+      (should (= (point) (overlay-start row))))))
+
+(ert-deftest pretty-tables-test-keep-point-forward ()
+  "A step of one character from a drawn row's start goes past the row.
+Point goes to the start of the next line.  A longer step, such as a
+click on the row, goes to the row's start."
+  (pretty-tables-tests--with-drawn-rows
+    (let ((row (nth 2 ovs)))
+      (goto-char (overlay-start row))
+      (pretty-tables--reveal)
+      (forward-char 1)
+      (pretty-tables--reveal)
+      (should (= (point) (1+ (overlay-end row))))
+      (goto-char (overlay-start row))
+      (pretty-tables--reveal)
+      (forward-char 3)
+      (pretty-tables--reveal)
+      (should (= (point) (overlay-start row))))))
+
+(ert-deftest pretty-tables-test-keep-point-backward ()
+  "A step of one character back onto a drawn row's end goes to its start."
+  (pretty-tables-tests--with-drawn-rows
+    (let ((row (nth 2 ovs)))
+      (goto-char (1+ (overlay-end row)))
+      (pretty-tables--reveal)
+      (backward-char 1)
+      (pretty-tables--reveal)
+      (should (= (point) (overlay-start row)))
+      (should disable-point-adjustment))))
+
+(ert-deftest pretty-tables-test-keep-point-row-edges ()
+  "Point at a drawn row's start or end is left where it is.
+At the start, `disable-point-adjustment' keeps Emacs from moving it to
+the line above."
+  (pretty-tables-tests--with-drawn-rows
+    (let ((row (nth 2 ovs)))
+      (goto-char (overlay-start row))
+      (pretty-tables--reveal)
+      (should (= (point) (overlay-start row)))
+      (should disable-point-adjustment)
+      (setq disable-point-adjustment nil)
+      (goto-char (overlay-end row))
+      (pretty-tables--reveal)
+      (should (= (point) (overlay-end row)))
+      (should-not disable-point-adjustment))))
+
+(ert-deftest pretty-tables-test-keep-point-revealed-row ()
+  "Point on a row shown as raw text is left where it is."
+  (pretty-tables-tests--with-drawn-rows
+    (let ((row (nth 2 ovs))
+          (pretty-tables-reveal 'always))
+      (goto-char (+ 3 (overlay-start row)))
+      (pretty-tables--reveal)
+      (should (eq pretty-tables--revealed row))
+      (should (= (point) (+ 3 (overlay-start row))))
+      (should-not disable-point-adjustment))))
+
+(ert-deftest pretty-tables-test-keep-point-hidden-separator ()
+  "Point on a hidden separator row is left to Emacs."
+  (let ((pretty-tables-borders 'lines))
+    (pretty-tables-tests--with-buffer
+        "Title\n\n| a<br>b | c |\n|---|---|\n| r0 | x |\n"
+      (let ((sep (nth 1 (pretty-tables-tests--overlays)))
+            (this-command 'next-line)
+            (disable-point-adjustment nil))
+        (should (equal (overlay-get sep 'pretty-tables-string) ""))
+        (setq buffer-read-only t)
+        (goto-char (1+ (overlay-start sep)))
+        (pretty-tables--reveal)
+        (should (= (point) (1+ (overlay-start sep))))
+        (should-not disable-point-adjustment)))))
+
 (ert-deftest pretty-tables-test-reveal-after-global-post-command ()
   "The row is revealed after the global `post-command-hook' functions.
 A function value of `pretty-tables-reveal' can read a state one of them

@@ -25,6 +25,7 @@ to `X.Y.Z`.
 - The Markdown mode compiled its tree-sitter query of tables again for every 500 characters Emacs displayed, 0.5 ms each, in buffers with or without tables. It now compiles it once.
 - With `org-indent-mode`, an Org table makes room for the indentation of its lines, and the wrapped lines of its rows are indented. Before, `org-indent-mode` indented the lines after the table was drawn: when a file was opened, or below a heading whose level changed. With soft wrap, each drawn row as wide as the text area spilled onto a second screen line.
 - In a buffer with a mode on, a change of the window width, of an option, of the theme, of the fonts or of the face remapping refontified the whole buffer, also the text outside the tables. It now draws again only the tables already drawn, and a change of the window width only those whose width it changes. In an Org buffer, the whole-buffer refontification slowed typing and hid again a link that *org-appear* had shown, when another package changed the window margins and set them back.
+- On a drawn row, point stays at the row's start, where the cursor is, and each line of a table is one step for `C-f`, `C-b`, `C-n` and `C-p`, and for evil's `j` and `k`. Before, Emacs moved point off a drawn row to the line above when a motion ended on it backwards, so evil's `k` skipped rows.
 
 ## [0.8.1] - 2026-11-28
 

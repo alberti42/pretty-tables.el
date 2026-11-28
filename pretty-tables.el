@@ -259,6 +259,9 @@ That is, when the mode of an adaptor is on in the buffer."
 (defvar-local pretty-tables--revealed nil
   "Row overlay currently shown as raw text, or nil.")
 
+(defvar-local pretty-tables--last-point nil
+  "Point after the previous command, for `pretty-tables--keep-point'.")
+
 (defvar-local pretty-tables--edited nil
   "How the buffer changed since the table of the revealed row was drawn.
 Nil when it did not change, `row' when every change lay on the line
@@ -1394,7 +1397,39 @@ Fix the function, or set `pretty-tables-reveal' to `always', \
         (pretty-tables--show-drawn old t)))
       (when ov
         (pretty-tables--show-drawn ov nil))
-      (setq pretty-tables--revealed ov))))
+      (setq pretty-tables--revealed ov))
+    (pretty-tables--keep-point)))
+
+(defun pretty-tables--keep-point ()
+  "Keep point at the start of the drawn row it is in.
+Emacs moves point out of the text that the empty `display' string of a
+drawn row hides: forward to the row's end, or back to before the row,
+to the end of the line above, also from the row's start.  A motion
+back onto a drawn row, such as evil's `k', would land on the line
+above.  Instead, point inside a drawn row goes to the row's start,
+where the cursor is at the start of the drawing, and point at the
+row's start stays there.  The cursor at the row's end is at the start
+of the drawing too, so a step of one character moves over the whole
+row: forward from the row's start to the start of the next line, and
+back from the start of the next line to the row's start.  A row shown
+as raw text, and a hidden separator row, are left to Emacs."
+  (when-let* ((row (pretty-tables--row-overlay-at-point))
+              ((not (eq row pretty-tables--revealed)))
+              ((< 0 (length (overlay-get row 'pretty-tables-string))))
+              (beg (overlay-start row))
+              (end (overlay-end row))
+              (last (or pretty-tables--last-point 0)))
+    (cond
+     ((and (= (point) end) (= last (1+ end)))
+      (goto-char beg)
+      (setq disable-point-adjustment t))
+     ((and (= (point) (1+ beg)) (= last beg) (< (point) end))
+      (goto-char (min (1+ end) (point-max)))
+      (setq disable-point-adjustment t))
+     ((and (<= beg (point)) (< (point) end))
+      (goto-char beg)
+      (setq disable-point-adjustment t))))
+  (setq pretty-tables--last-point (point)))
 
 (defun pretty-tables--follow-link ()
   "Run the command RET runs at point.
