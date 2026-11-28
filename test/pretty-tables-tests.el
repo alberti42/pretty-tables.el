@@ -1643,6 +1643,35 @@ hook.  The error is reported with `display-warning'."
       (should (equal (mapcar #'car warnings) '(pretty-tables)))
       (should (string-match-p "Boom" (cdar warnings))))))
 
+(ert-deftest pretty-tables-test-reveal-not-a-function ()
+  "A value that is not a function counts as nil and is reported.
+As a symbol with no function definition, or a misspelt symbol value."
+  (pretty-tables-tests--with-buffer pretty-tables-tests--hidden-table
+    (let ((ovs (pretty-tables-tests--overlays))
+          (this-command 'next-line))
+      (pretty-tables-tests--goto-row 2)
+      (dolist (value '(pretty-tables-tests--undefined writeable))
+        (let ((pretty-tables-reveal value)
+              warnings)
+          (cl-letf (((symbol-function 'display-warning)
+                     (lambda (type message &rest _)
+                       (push (cons type message) warnings))))
+            (pretty-tables--reveal))
+          (should (overlay-get (nth 2 ovs) 'display))
+          (should (equal (mapcar #'car warnings) '(pretty-tables)))
+          (should (string-match-p (symbol-name value) (cdar warnings))))))))
+
+(ert-deftest pretty-tables-test-reveal-function-off-row ()
+  "A function value is not called with point on no row."
+  (pretty-tables-tests--with-buffer pretty-tables-tests--hidden-table
+    (let* ((this-command 'next-line)
+           (called nil)
+           (pretty-tables-reveal (lambda () (setq called t))))
+      (goto-char (point-max))
+      (should-not (pretty-tables--row-overlay-at-point))
+      (pretty-tables--reveal)
+      (should-not called))))
+
 (ert-deftest pretty-tables-test-reveal-function-same-row ()
   "The row point stays on follows the value of a function value.
 A command that changes what the function returns without moving point,

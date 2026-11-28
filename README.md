@@ -108,7 +108,7 @@ With *straight.el*, from a local clone, one recipe per package, *pretty-tables* 
 
 `M-x pretty-tables-for-markdown-mode` or `M-x pretty-tables-for-org-mode` turns the mode on in the current buffer. Each is marked as a command of *markdown-ts-mode* or *org-mode*, so with *read-extended-command-predicate* set to *command-completion-default-include-p*, `M-x` offers it only in buffers of that mode or a mode derived from it. The hooks above turn it on in every *markdown-ts-mode* or *org-mode* buffer.
 
-- The row point is on is shown as its raw text, so it can be edited and its links followed. In a read-only buffer it stays drawn, except during an Isearch; *pretty-tables-reveal* changes that. Its value can be a function, called with no arguments in the buffer after each command: the row is shown as raw text when it returns non-nil. With *evil*, this shows the row as raw text only in Insert state:
+- The row point is on is shown as its raw text, so it can be edited and its links followed. In a read-only buffer it stays drawn, except during an Isearch; *pretty-tables-reveal* changes that. Its value can be a function, called with no arguments in the buffer after every command with point on a row: the row is shown as raw text when it returns non-nil. With *evil*, this shows the row as raw text only in Insert state:
 
   ```elisp
   (with-eval-after-load 'evil
@@ -142,7 +142,7 @@ The options below and the faces belong to *pretty-tables*, so they apply to both
 |`pretty-tables-separator-spacing`|`0.25`|Space between a row and the line of the separator row under it, in units of the height of a line of text. Used when `pretty-tables-borders` is `lines`.|
 |`pretty-tables-image-spacing`   |`0.5`  |Most space above and below an image in a cell of a drawn table, in units of the height of a line of text, split evenly above and below the image.|
 |`pretty-tables-image-spacing-factor`|`2`|Pixels of space per pixel an image reaches past the letters of the line. 0 means no space for any image; t means the most space for every image that reaches past the font, and none for one that fits within it; nil means the most space for every image.|
-|`pretty-tables-reveal`          |`writable`|When the row point is on is shown as its raw text: `always`, `writable` (in a buffer that is not read-only), `nil` (never), or a function, called with no arguments in the buffer after each command (when it returns non-nil). During an Isearch it is shown whatever the value, and a function is not called.|
+|`pretty-tables-reveal`          |`writable`|When the row point is on is shown as its raw text: `always`, `writable` (in a buffer that is not read-only), `nil` (never), or a function, called with no arguments in the buffer after every command with point on a row (when it returns non-nil). During an Isearch it is shown whatever the value, and a function is not called. A value that signals an error when called, such as a symbol with no function definition, counts as `nil`, and the error is reported with `display-warning`.|
 
 A table is also never wider than the text area of the narrowest window showing the buffer: the window without its margins and fringes, less the line numbers, less the column of the continuation glyph when the window has no fringes, and less the table's indentation and `line-prefix`. When that width changes, as when a window is resized or split or shows another buffer, the tables are drawn again. With *pretty-tables-width* set to `text-area`, a table takes the text area alone; in a buffer no window shows, that means *fill-column*.
 

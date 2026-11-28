@@ -182,12 +182,14 @@ image, also one that fits."
 (defcustom pretty-tables-reveal 'writable
   "When the row point is on is shown as its raw text.
 `always' means in every buffer, `writable' in a buffer that is not
-read-only, and nil never.  A function means when it returns non-nil;
-it is called with no arguments in the buffer after each command.
-During an Isearch the row point is on is shown as its raw text
-whatever the value, so a match in it can be seen, and a function
-value is not called.  A function that signals an error counts as nil,
-and the error is reported with `display-warning' each time."
+read-only, and nil never.  Another value is a function, called with no
+arguments in the buffer after every command with point on a row;
+non-nil means the row is shown as its raw text.  During an Isearch the
+row point is on is shown as its raw text whatever the value, so a
+match in it can be seen, and a function value is not called.  A value
+that signals an error when called, such as a symbol with no function
+definition, counts as nil, and the error is reported with
+`display-warning' each time."
   :type '(choice (const :tag "In every buffer" always)
                  (const :tag "In a buffer that is not read-only" writable)
                  (const :tag "Never" nil)
@@ -1356,18 +1358,19 @@ changed since the table of the row point left was drawn
                 (pcase pretty-tables-reveal
                   ('always t)
                   ('writable (not buffer-read-only))
-                  ((pred functionp)
+                  ('nil nil)
+                  (fn
                    ;; An error would remove this function from
                    ;; `post-command-hook'.
                    (condition-case err
-                       (funcall pretty-tables-reveal)
+                       (and ov (funcall fn))
                      (error
                       (display-warning
                        'pretty-tables
                        (format "%s: `pretty-tables-reveal' (%S) failed: %s
 Fix the function, or set `pretty-tables-reveal' to `always', \
 `writable' or nil, which need no function."
-                               (buffer-name) pretty-tables-reveal
+                               (buffer-name) fn
                                (error-message-string err))
                        :warning)
                       nil)))))

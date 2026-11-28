@@ -14,7 +14,7 @@ to `X.Y.Z`.
 
 ### Added
 
-- `pretty-tables-reveal` takes a function, called with no arguments in the buffer after each command; the row point is on is shown as its raw text when it returns non-nil. With evil, `#'evil-insert-state-p` shows it only in Insert state.
+- `pretty-tables-reveal` takes a function, called with no arguments in the buffer after every command with point on a row; the row point is on is shown as its raw text when it returns non-nil. With evil, `#'evil-insert-state-p` shows it only in Insert state.
 
 ### Changed
 
