@@ -206,6 +206,26 @@ A table is drawn when jit-lock reaches it, so an image that appears or changes a
 
 A configuration that hides link markup with `(space :width N)`, to keep raw tables aligned, makes that markup count as N spaces here. Such a configuration should use *invisible* while a mode is on.
 
+## Limitations of drawn rows
+
+A drawn row is a string shown in place of the row's text. The characters of that string have no buffer positions, so point cannot be on a word of a drawn row: point stays at the row's start, where the cursor is drawn, and `C-f`, `C-b`, `C-n` and `C-p` move over a drawn row in one step. To move inside a row, show it as its raw text: in a writable buffer, move point onto it; with *pretty-tables-reveal* set to a function, make the function return non-nil.
+
+### evil
+
+With *pretty-tables-reveal* set to *evil-insert-state-p*, as under Usage:
+
+- In Normal state, `j` and `k` move one row at a time, and the cursor is at the start of each drawn row.
+- `i` or `a` shows the row as its raw text; the motions of Insert state then move through its text. `ESC` draws the row again, and point stays on it.
+- `h`, `l`, `w` and the other motions within a line do not move on a drawn row. evil reads the hidden text of the row as an empty line and reports "End of line".
+
+### Other packages
+
+Packages that work on buffer positions do not see inside a drawn row:
+
+- *avy* and other jump commands show no targets in a drawn row.
+- The faces of overlays that other packages put on the row's text are not drawn, such as the highlight of the other matches of an Isearch. The faces font-lock puts on the text are drawn.
+- During an Isearch the row point is on is shown as its raw text, so the match can be seen. When the Isearch ends on a row that is then drawn again, as in evil's Normal state, point goes to the row's start; so does a jump that lands in a drawn row.
+
 ## Writing an adaptor
 
 To draw the tables of another major mode, such as another markup like reStructuredText or a buffer of your own package that shows tables, write an adaptor: a minor mode that finds the tables of that major mode. Define it with the macro *pretty-tables-define-mode*. This defines the minor mode `pretty-tables-for-rst-mode`, for the tables of `rst-mode`:
