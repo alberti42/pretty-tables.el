@@ -66,6 +66,8 @@ With *pretty-tables-borders* at its default, `ascii`, the lines between the cell
 
 All of these are part of Emacs or fetched by it; the packages need nothing else.
 
+If you need *pretty-tables* and *pretty-tables-for-org* on an earlier Emacs, [open an issue](https://github.com/alberti42/pretty-tables.el/issues). Emacs 30.1 looks doable with some work; Emacs 29.1 too, with more fixes. *pretty-tables-for-markdown* needs Emacs 31, the first version that bundles *markdown-ts-mode*.
+
 ## Installation
 
 The packages are not published yet. Clone the repository and add it to *load-path*:
