@@ -12,6 +12,10 @@ to `X.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- `pretty-tables-reveal` takes a function, called with no arguments in the buffer after each command; the row point is on is shown as its raw text when it returns non-nil. With evil, `#'evil-insert-state-p` shows it only in Insert state.
+
 ### Changed
 
 - Before an adaptor is loaded, `C-h f` on its mode shows the mode's docstring, and `M-x` offers the Org mode only in `org-mode` buffers and the Markdown mode only in `markdown-ts-mode` buffers.
