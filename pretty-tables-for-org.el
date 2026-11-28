@@ -398,7 +398,10 @@ advice of `org-table--shrink-columns'."
 ;; buffer is indented.  Turning `org-indent-mode' off removes the
 ;; prefixes, and the mode draws the tables again from
 ;; `org-indent-mode-hook': `org-indent-mode' restarts font-lock, which
-;; draws them only when font-lock is on.
+;; draws them only when font-lock is on.  A CI job compares
+;; `org-indent-add-properties' and `org-indent-refresh-maybe', which
+;; calls it after a change, with a copy in `test/fixtures/org-indent.el'
+;; and reports a change.
 
 (defun pretty-tables-for-org--prefixes-set (beg end &rest _)
   "Draw again the rows from BEG to END whose prefix is not their drawing's.

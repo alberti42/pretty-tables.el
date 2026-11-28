@@ -10,7 +10,7 @@
 ;; `pretty-tables-for-org' advises `org-table--shrink-columns', which is
 ;; internal to Org, and `org-table-expand', so that a table is drawn
 ;; again when a column is shrunk or expanded.
-;; `.github/scripts/org-table-shrink-check.el' compares the two
+;; `.github/scripts/org-copy-check.el' compares the two
 ;; definitions below, without their docstrings, with those of the Emacs
 ;; that runs it, and prints a diff when they differ.  CI runs it on
 ;; Emacs 31.1 and snapshot.
