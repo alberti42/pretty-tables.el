@@ -1628,14 +1628,20 @@ A row revealed before the buffer became read-only is drawn again."
 (ert-deftest pretty-tables-test-reveal-function-error ()
   "An error in a function value counts as nil and does not escape.
 In `post-command-hook' it would remove the reveal function from the
-hook."
+hook.  The error is reported with `display-warning'."
   (pretty-tables-tests--with-buffer pretty-tables-tests--hidden-table
     (let ((ovs (pretty-tables-tests--overlays))
           (this-command 'next-line)
-          (pretty-tables-reveal (lambda () (error "Boom"))))
+          (pretty-tables-reveal (lambda () (error "Boom")))
+          warnings)
       (pretty-tables-tests--goto-row 2)
-      (pretty-tables--reveal)
-      (should (overlay-get (nth 2 ovs) 'display)))))
+      (cl-letf (((symbol-function 'display-warning)
+                 (lambda (type message &rest _)
+                   (push (cons type message) warnings))))
+        (pretty-tables--reveal))
+      (should (overlay-get (nth 2 ovs) 'display))
+      (should (equal (mapcar #'car warnings) '(pretty-tables)))
+      (should (string-match-p "Boom" (cdar warnings))))))
 
 (ert-deftest pretty-tables-test-reveal-function-same-row ()
   "The row point stays on follows the value of a function value.

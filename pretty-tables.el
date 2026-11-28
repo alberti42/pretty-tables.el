@@ -186,8 +186,8 @@ read-only, and nil never.  A function means when it returns non-nil;
 it is called with no arguments in the buffer after each command.
 During an Isearch the row point is on is shown as its raw text
 whatever the value, so a match in it can be seen, and a function
-value is not called.  An error in the function is shown as a message
-and counts as nil."
+value is not called.  A function that signals an error counts as nil,
+and the error is reported with `display-warning' each time."
   :type '(choice (const :tag "In every buffer" always)
                  (const :tag "In a buffer that is not read-only" writable)
                  (const :tag "Never" nil)
@@ -1362,7 +1362,14 @@ changed since the table of the row point left was drawn
                    (condition-case err
                        (funcall pretty-tables-reveal)
                      (error
-                      (message "Error in `pretty-tables-reveal': %S" err)
+                      (display-warning
+                       'pretty-tables
+                       (format "%s: `pretty-tables-reveal' (%S) failed: %s
+Fix the function, or set `pretty-tables-reveal' to `always', \
+`writable' or nil, which need no function."
+                               (buffer-name) pretty-tables-reveal
+                               (error-message-string err))
+                       :warning)
                       nil)))))
       (setq ov nil))
     (when (and (symbolp this-command) (get this-command 'scroll-command)
