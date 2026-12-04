@@ -1437,9 +1437,6 @@ runs there."
 ;; momentum (`pixel-scroll-start-momentum') and interpolated scrolls
 ;; alike, and leaves normal scrolling untouched away from tables.
 
-(defconst pretty-tables--scroll-timeout 0.3
-  "Seconds of pause after which accumulated scroll pixels reset.")
-
 (defun pretty-tables--drawn-row-at-window-start-p (down)
   "Return non-nil when `window-start' touches a drawn table row.
 When DOWN is non-nil (scrolling toward the end of the buffer), check
@@ -1460,36 +1457,40 @@ pixels, and DOWN is non-nil when scrolling toward the end of the buffer."
   (if (and pretty-tables--adaptor
            (> delta 0)
            (pretty-tables--drawn-row-at-window-start-p down))
-      (let* ((signed (if down delta (- delta)))
-             (now (float-time))
-             (last-time (or (window-parameter nil 'pretty-tables--scroll-time)
-                            0.0))
-             (prev (or (window-parameter nil 'pretty-tables--scroll-accum) 0))
-             (base (if (or (> (- now last-time) pretty-tables--scroll-timeout)
-                           (and (not (zerop prev))
-                                (not (eq (< signed 0) (< prev 0)))))
+      (let* ((start (window-start))
+             (buf (current-buffer))
+             (signed (if down delta (- delta)))
+             (state (window-parameter nil 'pretty-tables--scroll-state))
+             (prev (if (and (eq (nth 0 state) buf)
+                            (eql (nth 1 state) start))
+                       (nth 2 state)
+                     0))
+             (base (if (and (not (zerop prev))
+                            (not (eq (< signed 0) (< prev 0))))
                        0
                      prev))
              (accum (+ base signed))
              (step (max 1 (default-line-height)))
              (lines (truncate accum step)))
-        (set-window-parameter nil 'pretty-tables--scroll-time now)
-        (set-window-parameter nil 'pretty-tables--scroll-accum
-                              (- accum (* lines step)))
+        (set-window-parameter nil 'pretty-tables--scroll-state
+                              (list buf start accum))
         (unless (zerop lines)
           (set-window-vscroll nil 0 t t)
           (let ((scroll-preserve-screen-position nil)
                 (auto-window-vscroll nil))
             (condition-case err
-                (if (> lines 0)
-                    (scroll-up lines)
-                  (scroll-down (- lines)))
+                (progn
+                  (if (> lines 0)
+                      (scroll-up lines)
+                    (scroll-down (- lines)))
+                  (set-window-parameter nil 'pretty-tables--scroll-state
+                                        (list buf (window-start)
+                                              (- accum (* lines step)))))
               ((beginning-of-buffer end-of-buffer)
-               (set-window-parameter nil 'pretty-tables--scroll-accum 0)
+               (set-window-parameter nil 'pretty-tables--scroll-state nil)
                (signal (car err) (cdr err)))))))
-    (when (window-parameter nil 'pretty-tables--scroll-accum)
-      (set-window-parameter nil 'pretty-tables--scroll-accum nil)
-      (set-window-parameter nil 'pretty-tables--scroll-time nil))
+    (when (window-parameter nil 'pretty-tables--scroll-state)
+      (set-window-parameter nil 'pretty-tables--scroll-state nil))
     (funcall orig delta)))
 
 (defun pretty-tables--pixel-scroll-down (orig delta)
