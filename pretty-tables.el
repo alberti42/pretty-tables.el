@@ -1416,6 +1416,98 @@ runs there."
       (funcall (or (plist-get pretty-tables--adaptor :follow)
                    #'pretty-tables--follow-link)))))
 
+;;; Pixel scrolling
+
+;; A drawn row is an overlay whose `before-string' can span several
+;; screen lines while its `display' of "" hides the buffer line.  In
+;; `pixel-scroll-precision-mode', `pixel-scroll-precision-scroll-down'
+;; asks `posn-at-x-y' for the new `window-start'; when the pixel delta
+;; is smaller than the row's height, every screen line of the
+;; `before-string' reports the same buffer position as `window-start',
+;; and Emacs clamps `vscroll' to the first screen line, so downward
+;; scrolling stalls on the row.  Upward scrolling via
+;; `pixel-scroll-precision-scroll-up' similarly stalls or miscalculates
+;; `vscroll' when `window-text-pixel-size' looks backward into a
+;; multi-line `before-string'.
+;;
+;; When `window-start' touches a drawn row, accumulate the pixel deltas
+;; on the window and step by lines once a full line height is reached.
+;; Advising `pixel-scroll-precision-scroll-down' and
+;; `pixel-scroll-precision-scroll-up' covers wheel events, trackpad
+;; momentum (`pixel-scroll-start-momentum') and interpolated scrolls
+;; alike, and leaves normal scrolling untouched away from tables.
+
+(defun pretty-tables--drawn-row-at-window-start-p (down)
+  "Return non-nil when `window-start' touches a drawn table row.
+When DOWN is non-nil (scrolling toward the end of the buffer), check
+the line of `window-start'; otherwise also check the line immediately
+above it, which `pixel-scroll-precision-scroll-up' would scroll into."
+  (save-excursion
+    (goto-char (window-start))
+    (seq-some (lambda (ov)
+                (and (overlay-get ov 'pretty-tables)
+                     (overlay-get ov 'display)))
+              (overlays-in (if down (pos-bol) (pos-bol 0))
+                           (pos-eol)))))
+
+(defun pretty-tables--pixel-scroll (orig delta down)
+  "Scroll past drawn table rows without stalling `pixel-scroll-precision-mode'.
+ORIG is the advised scroll function, DELTA is the scroll distance in
+pixels, and DOWN is non-nil when scrolling toward the end of the buffer."
+  (if (and pretty-tables--adaptor
+           (> delta 0)
+           (pretty-tables--drawn-row-at-window-start-p down))
+      (let* ((start (window-start))
+             (buf (current-buffer))
+             (signed (if down delta (- delta)))
+             (state (window-parameter nil 'pretty-tables--scroll-state))
+             (prev (if (and (eq (nth 0 state) buf)
+                            (eql (nth 1 state) start))
+                       (nth 2 state)
+                     0))
+             (base (if (and (not (zerop prev))
+                            (not (eq (< signed 0) (< prev 0))))
+                       0
+                     prev))
+             (accum (+ base signed))
+             (step (max 1 (default-line-height)))
+             (lines (truncate accum step)))
+        (set-window-parameter nil 'pretty-tables--scroll-state
+                              (list buf start accum))
+        (unless (zerop lines)
+          (set-window-vscroll nil 0 t t)
+          (let ((scroll-preserve-screen-position nil)
+                (auto-window-vscroll nil))
+            (condition-case err
+                (progn
+                  (if (> lines 0)
+                      (scroll-up lines)
+                    (scroll-down (- lines)))
+                  (set-window-parameter nil 'pretty-tables--scroll-state
+                                        (list buf (window-start)
+                                              (- accum (* lines step)))))
+              ((beginning-of-buffer end-of-buffer)
+               (set-window-parameter nil 'pretty-tables--scroll-state nil)
+               (signal (car err) (cdr err)))))))
+    (when (window-parameter nil 'pretty-tables--scroll-state)
+      (set-window-parameter nil 'pretty-tables--scroll-state nil))
+    (funcall orig delta)))
+
+(defun pretty-tables--pixel-scroll-down (orig delta)
+  "Scroll down by DELTA pixels, stepping past drawn table rows.
+An `:around' advice of `pixel-scroll-precision-scroll-down', ORIG."
+  (pretty-tables--pixel-scroll orig delta t))
+
+(defun pretty-tables--pixel-scroll-up (orig delta)
+  "Scroll up by DELTA pixels, stepping past drawn table rows.
+An `:around' advice of `pixel-scroll-precision-scroll-up', ORIG."
+  (pretty-tables--pixel-scroll orig delta nil))
+
+(advice-add 'pixel-scroll-precision-scroll-down :around
+            #'pretty-tables--pixel-scroll-down)
+(advice-add 'pixel-scroll-precision-scroll-up :around
+            #'pretty-tables--pixel-scroll-up)
+
 ;;; Options
 
 (defconst pretty-tables--options
@@ -1663,9 +1755,13 @@ The mode's own hook runs after `pretty-tables-toggle-hook'."
          (pretty-tables-disable)))))
 
 (defun pretty-tables-unload-function ()
-  "Remove the variable watchers and the hooks the file added.
+  "Remove the advices, variable watchers and hooks the file added.
 The watchers are those of `pretty-tables--options'.  Called by
 `unload-feature'; nil means unloading continues."
+  (advice-remove 'pixel-scroll-precision-scroll-down
+                 #'pretty-tables--pixel-scroll-down)
+  (advice-remove 'pixel-scroll-precision-scroll-up
+                 #'pretty-tables--pixel-scroll-up)
   (dolist (option pretty-tables--options)
     (remove-variable-watcher option #'pretty-tables--option-changed))
   (remove-hook 'enable-theme-functions #'pretty-tables--redraw-all)
