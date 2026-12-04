@@ -1747,5 +1747,168 @@ drawing cannot find the row from point."
       (should-not (overlay-get (nth 2 ovs) 'display))
       (should (eq pretty-tables--revealed (nth 2 ovs))))))
 
+;;; Pixel scrolling
+
+(ert-deftest pretty-tables-test-pixel-scroll-accumulates ()
+  "Pixel deltas on a drawn row accumulate and step by lines.
+A pause past `pretty-tables--scroll-timeout' or a change of direction
+resets the remainder."
+  (pretty-tables-tests--with-buffer
+      "Title\n\n| a | b |\n|---|---|\n| x | y |\n\nAfter\n"
+    (let ((row-pos (save-excursion (pretty-tables-tests--goto-row 0) (point)))
+          (now 100.0)
+          events)
+      (unwind-protect
+          (cl-letf (((symbol-function 'window-start) (lambda (&optional _) row-pos))
+                    ((symbol-function 'default-line-height) (lambda () 20))
+                    ((symbol-function 'float-time) (lambda (&optional _) now))
+                    ((symbol-function 'set-window-vscroll)
+                     (lambda (&rest _) (push 'vscroll events)))
+                    ((symbol-function 'scroll-up)
+                     (lambda (&optional n) (push (list 'up n) events)))
+                    ((symbol-function 'scroll-down)
+                     (lambda (&optional n) (push (list 'down n) events))))
+            (let ((orig (lambda (d) (push (list 'orig d) events))))
+              ;; Sub-line delta accumulates without scrolling.
+              (pretty-tables--pixel-scroll-down orig 12)
+              (should-not events)
+              (should (= (window-parameter nil 'pretty-tables--scroll-accum) 12))
+              ;; Crossing one line height clears vscroll and scrolls one line.
+              (setq now (+ now 0.05))
+              (pretty-tables--pixel-scroll-down orig 13)
+              (should (equal (nreverse events) '(vscroll (up 1))))
+              (should (= (window-parameter nil 'pretty-tables--scroll-accum) 5))
+              ;; A pause longer than the timeout discards the remainder.
+              (setq events nil
+                    now (+ now 0.5))
+              (pretty-tables--pixel-scroll-down orig 16)
+              (should-not events)
+              (should (= (window-parameter nil 'pretty-tables--scroll-accum) 16))
+              ;; Reversing direction discards the prior remainder.
+              (setq now (+ now 0.05))
+              (pretty-tables--pixel-scroll-up orig 10)
+              (should-not events)
+              (should (= (window-parameter nil 'pretty-tables--scroll-accum) -10))
+              (setq now (+ now 0.05))
+              (pretty-tables--pixel-scroll-up orig 15)
+              (should (equal (nreverse events) '(vscroll (down 1))))
+              (should (= (window-parameter nil 'pretty-tables--scroll-accum) -5))))
+        (set-window-parameter nil 'pretty-tables--scroll-accum nil)
+        (set-window-parameter nil 'pretty-tables--scroll-time nil)))))
+
+(ert-deftest pretty-tables-test-pixel-scroll-up-into-table ()
+  "Scrolling up from the line below a table steps over the drawn row.
+Scrolling down from that same line passes through to the original function."
+  (pretty-tables-tests--with-buffer
+      "Title\n\n| a | b |\n|---|---|\n| x | y |\nAfter\n"
+    (let ((after-pos (save-excursion
+                       (goto-char (point-min))
+                       (search-forward "After")
+                       (pos-bol)))
+          events)
+      (unwind-protect
+          (cl-letf (((symbol-function 'window-start) (lambda (&optional _) after-pos))
+                    ((symbol-function 'default-line-height) (lambda () 20))
+                    ((symbol-function 'set-window-vscroll) #'ignore)
+                    ((symbol-function 'scroll-up)
+                     (lambda (&optional n) (push (list 'up n) events)))
+                    ((symbol-function 'scroll-down)
+                     (lambda (&optional n) (push (list 'down n) events))))
+            (let ((orig (lambda (d) (push (list 'orig d) events))))
+              (pretty-tables--pixel-scroll-up orig 20)
+              (should (equal events '((down 1))))
+              (setq events nil)
+              (pretty-tables--pixel-scroll-down orig 20)
+              (should (equal events '((orig 20))))))
+        (set-window-parameter nil 'pretty-tables--scroll-accum nil)
+        (set-window-parameter nil 'pretty-tables--scroll-time nil)))))
+
+(ert-deftest pretty-tables-test-pixel-scroll-passthrough ()
+  "Normal scrolling is untouched away from drawn rows or without an adaptor.
+Passing through also clears any leftover scroll remainder."
+  (pretty-tables-tests--with-buffer
+      "Title\n\n| a | b |\n|---|---|\n| x | y |\n\nAfter\n"
+    (let ((title-pos (point-min))
+          (row-pos (save-excursion (pretty-tables-tests--goto-row 2) (point)))
+          called)
+      (unwind-protect
+          (let ((orig (lambda (d) (push d called))))
+            ;; Away from any table, and clearing leftover accumulator state.
+            (set-window-parameter nil 'pretty-tables--scroll-accum 12)
+            (set-window-parameter nil 'pretty-tables--scroll-time 100.0)
+            (cl-letf (((symbol-function 'window-start)
+                       (lambda (&optional _) title-pos)))
+              (pretty-tables--pixel-scroll-down orig 15))
+            (should (equal called '(15)))
+            (should-not (window-parameter nil 'pretty-tables--scroll-accum))
+            ;; On a revealed (raw) row, scrolling down passes through.
+            (setq called nil)
+            (pretty-tables-tests--goto-row 2)
+            (let ((this-command 'next-line))
+              (pretty-tables--reveal))
+            (cl-letf (((symbol-function 'window-start)
+                       (lambda (&optional _) row-pos)))
+              (pretty-tables--pixel-scroll-down orig 15))
+            (should (equal called '(15)))
+            ;; Non-positive delta passes through.
+            (setq called nil)
+            (cl-letf (((symbol-function 'window-start)
+                       (lambda (&optional _)
+                         (save-excursion (pretty-tables-tests--goto-row 0)
+                                         (point)))))
+              (pretty-tables--pixel-scroll-down orig 0))
+            (should (equal called '(0)))
+            ;; Without an adaptor active, scrolling passes through.
+            (setq called nil)
+            (let ((pretty-tables--adaptor nil))
+              (cl-letf (((symbol-function 'window-start)
+                         (lambda (&optional _)
+                           (save-excursion (pretty-tables-tests--goto-row 0)
+                                           (point)))))
+                (pretty-tables--pixel-scroll-down orig 20)))
+            (should (equal called '(20))))
+        (set-window-parameter nil 'pretty-tables--scroll-accum nil)
+        (set-window-parameter nil 'pretty-tables--scroll-time nil)))))
+
+(ert-deftest pretty-tables-test-pixel-scroll-limits ()
+  "Buffer-limit errors clear the scroll remainder and propagate."
+  (pretty-tables-tests--with-buffer "| a | b |\n|---|---|\n| x | y |\n"
+    (let ((row-pos (point-min)))
+      (unwind-protect
+          (cl-letf (((symbol-function 'window-start) (lambda (&optional _) row-pos))
+                    ((symbol-function 'default-line-height) (lambda () 20))
+                    ((symbol-function 'set-window-vscroll) #'ignore)
+                    ((symbol-function 'scroll-up)
+                     (lambda (&optional _) (signal 'end-of-buffer nil)))
+                    ((symbol-function 'scroll-down)
+                     (lambda (&optional _) (signal 'beginning-of-buffer nil))))
+            (should-error (pretty-tables--pixel-scroll-down #'ignore 25)
+                          :type 'end-of-buffer)
+            (should (= (window-parameter nil 'pretty-tables--scroll-accum) 0))
+            (should-error (pretty-tables--pixel-scroll-up #'ignore 25)
+                          :type 'beginning-of-buffer)
+            (should (= (window-parameter nil 'pretty-tables--scroll-accum) 0)))
+        (set-window-parameter nil 'pretty-tables--scroll-accum nil)
+        (set-window-parameter nil 'pretty-tables--scroll-time nil)))))
+
+(ert-deftest pretty-tables-test-pixel-scroll-advices ()
+  "The pixel-scroll advices are installed on load and removed on unload."
+  (should (advice-member-p #'pretty-tables--pixel-scroll-down
+                           'pixel-scroll-precision-scroll-down))
+  (should (advice-member-p #'pretty-tables--pixel-scroll-up
+                           'pixel-scroll-precision-scroll-up))
+  (unwind-protect
+      (cl-letf (((symbol-function 'remove-variable-watcher) #'ignore)
+                ((symbol-function 'remove-hook) #'ignore))
+        (pretty-tables-unload-function)
+        (should-not (advice-member-p #'pretty-tables--pixel-scroll-down
+                                     'pixel-scroll-precision-scroll-down))
+        (should-not (advice-member-p #'pretty-tables--pixel-scroll-up
+                                     'pixel-scroll-precision-scroll-up)))
+    (advice-add 'pixel-scroll-precision-scroll-down :around
+                #'pretty-tables--pixel-scroll-down)
+    (advice-add 'pixel-scroll-precision-scroll-up :around
+                #'pretty-tables--pixel-scroll-up)))
+
 (provide 'pretty-tables-tests)
 ;;; pretty-tables-tests.el ends here
