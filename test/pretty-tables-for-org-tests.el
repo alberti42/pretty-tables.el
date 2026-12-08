@@ -379,9 +379,10 @@ adaptor calls `pretty-tables-for-org-table' without the mode."
                 (get-variable-watchers 'pretty-tables-for-org-width-cookies)))
   (pretty-tables-for-org-tests--with-buffer
       pretty-tables-for-org-tests--cookie-table
-    (should (get-text-property (point-min) 'fontified))
+    (search-forward "|")
+    (should (get-text-property (1- (point)) 'fontified))
     (setq-local pretty-tables-for-org-width-cookies nil)
-    (should-not (get-text-property (point-min) 'fontified))))
+    (should-not (get-text-property (1- (point)) 'fontified))))
 
 (ert-deftest pretty-tables-for-org-test-safe-local-variables ()
   "The option is safe as a file-local variable with a boolean value."

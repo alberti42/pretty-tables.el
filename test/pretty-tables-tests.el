@@ -194,6 +194,16 @@ Tables are laid out in pixels, measured with
   (mapcar (lambda (ov) (overlay-get ov 'pretty-tables-string))
           (pretty-tables-tests--overlays)))
 
+(defun pretty-tables-tests--fontified ()
+  "Return the `fontified' property of the title and of the first table.
+A list (TITLE TABLE): TITLE at the start of the buffer, TABLE at its
+first `|'."
+  (list (get-text-property (point-min) 'fontified)
+        (save-excursion
+          (goto-char (point-min))
+          (search-forward "|")
+          (get-text-property (1- (point)) 'fontified))))
+
 (defun pretty-tables-tests--goto-row (n)
   "Move point to the start of table row N, counting from 0."
   (goto-char (overlay-start (nth n (pretty-tables-tests--overlays)))))
@@ -930,12 +940,14 @@ arguments a hook passes are ignored."
     (let ((other (current-buffer)))
       (pretty-tables-tests--with-buffer "Title\n\n| a | b |\n"
         (setq pretty-tables--text-area 5)
-        (should (get-text-property (point-min) 'fontified))
+        (should (equal (pretty-tables-tests--fontified) '(t t)))
         (pretty-tables-redraw (selected-frame))
         (should-not pretty-tables--text-area)
-        (should-not (get-text-property (point-min) 'fontified))
-        (should (with-current-buffer other
-                  (get-text-property (point-min) 'fontified)))
+        ;; Only the drawn table is drawn again.
+        (should (equal (pretty-tables-tests--fontified) '(t nil)))
+        (should (equal (with-current-buffer other
+                         (pretty-tables-tests--fontified))
+                       '(t t)))
         (jit-lock-fontify-now)
         (should (equal (pretty-tables-tests--rows) '("| a | b |"))))))
   ;; In a buffer without a mode on, it does nothing.
@@ -947,7 +959,7 @@ arguments a hook passes are ignored."
   "A narrower text area draws the table again.
 The window change marks the table for jit-lock, which draws it at the
 next redisplay.  It does so with a width of its own too: the table is
-no wider than the text area."
+no wider than the text area.  The text outside the table is not marked."
   (dolist (width '(text-area 80))
     (pretty-tables-tests--with-buffer
         "Title\n\n| a | b |\n|---|---|\n| x | one two three four |\n"
@@ -959,14 +971,32 @@ no wider than the text area."
                        "| x | one two three four |"))
         (should-not (text-property-any (point-min) (point-max) 'fontified nil)))
       (pretty-tables-tests--with-text-area 20
-        (should-not (text-property-not-all (point-min) (point-max)
-                                           'fontified nil))
+        (should (equal (pretty-tables-tests--fontified) '(t nil)))
         (jit-lock-fontify-now)
         (should (equal (car (last (pretty-tables-tests--rows)))
                        "| x | one two      |\n|   | three four   |")))
       ;; An unchanged width draws nothing again.
       (pretty-tables-tests--with-text-area 20
         (should-not (text-property-any (point-min) (point-max) 'fontified nil))))))
+
+(ert-deftest pretty-tables-test-redraw-drawn-tables-only ()
+  "Only the drawn tables are drawn again.
+A table jit-lock has not reached yet is drawn when it does, and the
+text outside the tables keeps its fontification."
+  (pretty-tables-tests--with-buffer
+      "Title\n\n| a | b |\n\nMiddle\n\n| c | d |\n"
+    (let ((second (save-excursion (goto-char (point-max))
+                                  (search-backward "| c")
+                                  (point))))
+      (jit-lock-refontify second (point-max))
+      (pretty-tables--delete-overlays second (point-max))
+      (jit-lock-fontify-now (point-min) second)
+      (pretty-tables-redraw)
+      (should (equal (pretty-tables-tests--fontified) '(t nil)))
+      (should (get-text-property (- second 3) 'fontified))
+      (should-not (get-text-property second 'fontified))
+      (jit-lock-fontify-now)
+      (should (equal (pretty-tables-tests--rows) '("| a | b |" "| c | d |"))))))
 
 (ert-deftest pretty-tables-test-text-area-prefix ()
   "The indentation of a table takes room in the text area."
@@ -1053,9 +1083,9 @@ the file watches the options it adds."
                           :separator #'pretty-tables-tests--separator
                           :options '(pretty-tables-tests--option))
     (jit-lock-fontify-now)
-    (should (get-text-property (point-min) 'fontified))
+    (should (equal (pretty-tables-tests--fontified) '(t t)))
     (setq-local pretty-tables-tests--option t)
-    (should-not (get-text-property (point-min) 'fontified))))
+    (should (equal (pretty-tables-tests--fontified) '(t nil)))))
 
 (ert-deftest pretty-tables-test-face-remapping-redraws ()
   "A command that changes the face remapping draws the tables again.
@@ -1065,17 +1095,17 @@ the face has an entry already, as after `text-scale-increase'."
   (pretty-tables-tests--with-buffer "Title\n\n| a | b |\n"
     (should (memq #'pretty-tables--check-remapping post-command-hook))
     (run-hooks 'post-command-hook)
-    (should (get-text-property (point-min) 'fontified))
+    (should (equal (pretty-tables-tests--fontified) '(t t)))
     (text-scale-increase 1)
     (run-hooks 'post-command-hook)
-    (should-not (get-text-property (point-min) 'fontified))
+    (should (equal (pretty-tables-tests--fontified) '(t nil)))
     (jit-lock-fontify-now)
     (face-remap-add-relative 'default :family "Monospace")
     (run-hooks 'post-command-hook)
-    (should-not (get-text-property (point-min) 'fontified))
+    (should (equal (pretty-tables-tests--fontified) '(t nil)))
     (jit-lock-fontify-now)
     (run-hooks 'post-command-hook)
-    (should (get-text-property (point-min) 'fontified))
+    (should (equal (pretty-tables-tests--fontified) '(t t)))
     (pretty-tables-disable)
     (should-not (memq #'pretty-tables--check-remapping post-command-hook))))
 

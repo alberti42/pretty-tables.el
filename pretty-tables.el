@@ -1416,6 +1416,27 @@ runs there."
       (funcall (or (plist-get pretty-tables--adaptor :follow)
                    #'pretty-tables--follow-link)))))
 
+;;; Drawing the tables again
+
+(defun pretty-tables--refontify-tables (&optional predicate)
+  "Have jit-lock draw the drawn tables of the current buffer again.
+A drawn table is one whose rows have overlays; their
+`pretty-tables-table' holds its bounds, and only the text within them
+is marked for jit-lock.  A table not drawn yet is drawn when jit-lock
+reaches it, with the values in place then.  With PREDICATE, only the
+tables for which it returns non-nil, called with the overlay of one of
+the table's rows."
+  (save-restriction
+    (widen)
+    (let (seen)
+      (dolist (ov (overlays-in (point-min) (point-max)))
+        (when-let* ((bounds (overlay-get ov 'pretty-tables-table))
+                    ((not (memq bounds seen)))
+                    ((marker-position (car bounds))))
+          (push bounds seen)
+          (when (or (not predicate) (funcall predicate ov))
+            (jit-lock-refontify (car bounds) (cdr bounds))))))))
+
 ;;; Options
 
 (defconst pretty-tables--options
@@ -1438,8 +1459,9 @@ The options are `pretty-tables--options' and the `:options' of the
 adaptors.
 A variable watcher: OPERATION is how the variable changed, and WHERE
 is the buffer whose local value changed, or nil for the default value.
-The tables are drawn again in WHERE, or in every buffer when the
-default value changed, if an adaptor is on there.  A `let' binding
+The drawn tables are drawn again in WHERE, or in every buffer when the
+default value changed, if an adaptor is on there; see
+`pretty-tables--refontify-tables'.  A `let' binding
 does not draw them again.  The watcher runs before the value changes;
 `jit-lock-refontify' only marks the text, and jit-lock draws the tables
 at the next redisplay, when the new value is in place."
@@ -1447,7 +1469,7 @@ at the next redisplay, when the new value is in place."
     (dolist (buffer (if (buffer-live-p where) (list where) (buffer-list)))
       (with-current-buffer buffer
         (when pretty-tables--adaptor
-          (jit-lock-refontify))))))
+          (pretty-tables--refontify-tables))))))
 
 ;; Added when the file loads, not by `pretty-tables-enable', so that
 ;; loading a new version of the file in a running Emacs watches the
@@ -1457,12 +1479,13 @@ at the next redisplay, when the new value is in place."
 
 (defun pretty-tables--update-text-area ()
   "Update `pretty-tables--text-area' of the current buffer.
-When it changes, draw the tables again: the text area bounds the width
-of every table, see `pretty-tables-width'."
+When it changes, draw the drawn tables again: the text area bounds the
+width of every table, see `pretty-tables-width', and
+`pretty-tables--refontify-tables'."
   (let ((width (pretty-tables--text-area-width)))
     (unless (eql width pretty-tables--text-area)
       (setq pretty-tables--text-area width)
-      (jit-lock-refontify))))
+      (pretty-tables--refontify-tables))))
 
 (defun pretty-tables--windows-changed (&optional _frame)
   "Update `pretty-tables--text-area' in every buffer an adaptor is on.
@@ -1486,11 +1509,12 @@ Runs from `enable-theme-functions' and `disable-theme-functions': the
 drawn rows hold the backgrounds `pretty-tables--row-face' read from
 the theme, so a new theme shows only once the tables are drawn again.
 Runs from `after-setting-font-hook' too: a table laid out in pixels is
-measured in the frame's fonts."
+measured in the frame's fonts.  Only the drawn tables are drawn again;
+see `pretty-tables--refontify-tables'."
   (dolist (buffer (buffer-list))
     (with-current-buffer buffer
       (when pretty-tables--adaptor
-        (jit-lock-refontify)))))
+        (pretty-tables--refontify-tables)))))
 
 (defun pretty-tables--check-remapping ()
   "Draw the tables again when the buffer's face remapping has changed.
@@ -1502,7 +1526,7 @@ variable watcher sees it: the list is compared with the copy in
 `pretty-tables--remapping'.  Runs from `post-command-hook'."
   (unless (equal face-remapping-alist pretty-tables--remapping)
     (setq pretty-tables--remapping (copy-tree face-remapping-alist))
-    (jit-lock-refontify)))
+    (pretty-tables--refontify-tables)))
 
 ;;; Interface
 
@@ -1510,11 +1534,12 @@ variable watcher sees it: the list is compared with the copy in
   "Draw the tables of the current buffer again, measuring its windows first.
 For a hook of a package that changes what the tables are drawn in, such
 as window margins, without running the window hooks.  Its arguments are
-ignored, so any hook can call it."
+ignored, so any hook can call it.  Only the drawn tables are drawn
+again; see `pretty-tables--refontify-tables'."
   (interactive)
   (when pretty-tables--adaptor
     (setq pretty-tables--text-area (pretty-tables--text-area-width))
-    (jit-lock-refontify)))
+    (pretty-tables--refontify-tables)))
 
 (defun pretty-tables-enable (&rest adaptor)
   "Draw the tables of the current buffer with aligned, wrapped columns.
