@@ -24,7 +24,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path.cwd()))
 from melpazoid import melpazoid  # noqa: E402
 
-CORE = Path(melpazoid._local_repo()) / 'pretty-tables.el'
+LOCAL_REPO = melpazoid._using_local_repo()
+if LOCAL_REPO is None:
+    sys.exit('Set LOCAL_REPO to the checkout of pretty-tables')
+CORE = LOCAL_REPO / 'pretty-tables.el'
 _write_requirements = melpazoid._write_requirements
 
 
@@ -49,5 +52,5 @@ def write_requirements(name: str, files: list[Path]) -> None:
 
 
 melpazoid._write_requirements = write_requirements
-melpazoid._main()
+melpazoid.main()
 sys.exit(melpazoid._return_code())
