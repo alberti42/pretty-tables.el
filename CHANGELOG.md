@@ -12,6 +12,8 @@ to `X.Y.Z`.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-08
+
 ### Added
 
 - `pretty-tables-reveal` takes a function, called with no arguments in the buffer after every command with point on a row; the row point is on is shown as its raw text when it returns non-nil. With evil, `#'evil-insert-state-p` shows it only in Insert state.
@@ -184,7 +186,8 @@ to `X.Y.Z`.
 - Data rows are drawn with alternating backgrounds: the faces `markdown-table-view-row`, which inherits `hl-line`, and `markdown-table-view-stripe`, which inherits `lazy-highlight`. `markdown-table-view-stripe-rows` turns them off.
 - `markdown-table-view-row-lines` draws a line under each data row but the last, with the underline of the face `markdown-table-view-row-line`. It is off by default.
 
-[Unreleased]: https://github.com/alberti42/pretty-tables.el/compare/v0.8.1...main
+[Unreleased]: https://github.com/alberti42/pretty-tables.el/compare/v0.9.0...main
+[0.9.0]: https://github.com/alberti42/pretty-tables.el/releases/tag/v0.9.0
 [0.8.1]: https://github.com/alberti42/pretty-tables.el/releases/tag/v0.8.1
 [0.8.0]: https://github.com/alberti42/pretty-tables.el/releases/tag/v0.8.0
 [0.7.1]: https://github.com/alberti42/pretty-tables.el/releases/tag/v0.7.1
