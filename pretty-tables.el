@@ -1175,17 +1175,21 @@ the space of `pretty-tables--add-spacing'."
                        (mapcar (lambda (i) (or (nth i a) 'left))
                                (number-sequence 0 (1- ncols)))))
          (pretty-tables--line (pretty-tables--line-width ncols alignments))
+         (prefix (apply #'max 0
+                        (mapcar (lambda (prefix)
+                                  (cond
+                                   ((string-empty-p prefix) 0)
+                                   (pretty-tables--unit
+                                    (string-pixel-width
+                                     prefix (current-buffer)))
+                                   (t (string-width prefix))))
+                                (seq-uniq prefixes))))
+         (target (pretty-tables--target-width prefix))
+         ;; Shared by the row overlays; see
+         ;; `pretty-tables--target-changed-p'.
+         (layout (list pretty-tables--unit prefix target))
          (widths (pretty-tables--column-widths
-                  natural (pretty-tables--target-width
-                           (apply #'max 0
-                                  (mapcar (lambda (prefix)
-                                            (cond
-                                             ((string-empty-p prefix) 0)
-                                             (pretty-tables--unit
-                                              (string-pixel-width
-                                               prefix (current-buffer)))
-                                             (t (string-width prefix))))
-                                          (seq-uniq prefixes))))
+                  natural target
                   (mapcar (lambda (m) (and m (* m unit)))
                           (plist-get table :min-widths))
                   images
@@ -1243,6 +1247,7 @@ the space of `pretty-tables--add-spacing'."
            (put-text-property 0 1 'cursor t string))
          (overlay-put ov 'pretty-tables t)
          (overlay-put ov 'pretty-tables-table bounds)
+         (overlay-put ov 'pretty-tables-layout layout)
          (overlay-put ov 'pretty-tables-string string)
          (overlay-put ov 'evaporate t)
          (if (eql beg revealed)
@@ -1437,6 +1442,17 @@ the table's rows."
           (when (or (not predicate) (funcall predicate ov))
             (jit-lock-refontify (car bounds) (cdr bounds))))))))
 
+(defun pretty-tables--target-changed-p (ov)
+  "Return non-nil if the table of the row overlay OV has a new target width.
+The `pretty-tables-layout' of OV is a list (UNIT PREFIX TARGET): the
+`pretty-tables--unit' the table was drawn with, the width of its widest
+prefix and the target width `pretty-tables--target-width' returned.
+The target is computed again with the current `pretty-tables--unit'; a
+new unit is a change too."
+  (pcase-let ((`(,unit ,prefix ,target) (overlay-get ov 'pretty-tables-layout)))
+    (or (not (eql unit pretty-tables--unit))
+        (not (eql target (pretty-tables--target-width prefix))))))
+
 ;;; Options
 
 (defconst pretty-tables--options
@@ -1479,13 +1495,18 @@ at the next redisplay, when the new value is in place."
 
 (defun pretty-tables--update-text-area ()
   "Update `pretty-tables--text-area' of the current buffer.
-When it changes, draw the drawn tables again: the text area bounds the
-width of every table, see `pretty-tables-width', and
-`pretty-tables--refontify-tables'."
+When it changes, draw again the drawn tables whose target width
+changed (`pretty-tables--target-changed-p'): the text area bounds the
+width of every table, see `pretty-tables-width'.  In a window wider
+than `pretty-tables-width', a change of the text area changes no
+target."
   (let ((width (pretty-tables--text-area-width)))
     (unless (eql width pretty-tables--text-area)
       (setq pretty-tables--text-area width)
-      (pretty-tables--refontify-tables))))
+      (let ((pretty-tables--unit (and (display-graphic-p)
+                                      (pretty-tables--column-pixels))))
+        (pretty-tables--refontify-tables
+         #'pretty-tables--target-changed-p)))))
 
 (defun pretty-tables--windows-changed (&optional _frame)
   "Update `pretty-tables--text-area' in every buffer an adaptor is on.

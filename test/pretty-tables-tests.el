@@ -979,6 +979,27 @@ no wider than the text area.  The text outside the table is not marked."
       (pretty-tables-tests--with-text-area 20
         (should-not (text-property-any (point-min) (point-max) 'fontified nil))))))
 
+(ert-deftest pretty-tables-test-window-size-same-target ()
+  "A text area wider than `pretty-tables-width' draws nothing again.
+The target width of the table stays `pretty-tables-width', so a change
+of the text area changes no table.  With `text-area', it does."
+  (pretty-tables-tests--with-buffer
+      "Title\n\n| a | b |\n|---|---|\n| x | one two three four |\n"
+    (setq-local pretty-tables-width 20
+                pretty-tables-min-column-width 1)
+    (pretty-tables-tests--with-text-area 100
+      (jit-lock-fontify-now))
+    (pretty-tables-tests--with-text-area 120
+      (should (equal (pretty-tables-tests--fontified) '(t t))))
+    ;; Narrower than `pretty-tables-width': the target changes.
+    (pretty-tables-tests--with-text-area 15
+      (should (equal (pretty-tables-tests--fontified) '(t nil)))
+      (jit-lock-fontify-now))
+    (setq-local pretty-tables-width 'text-area)
+    (jit-lock-fontify-now)
+    (pretty-tables-tests--with-text-area 120
+      (should (equal (pretty-tables-tests--fontified) '(t nil))))))
+
 (ert-deftest pretty-tables-test-redraw-drawn-tables-only ()
   "Only the drawn tables are drawn again.
 A table jit-lock has not reached yet is drawn when it does, and the
